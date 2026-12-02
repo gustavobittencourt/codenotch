@@ -299,14 +299,31 @@ final class CcauthStatusTests: XCTestCase {
         XCTAssertEqual(try account.snapshot(providerID: "ccauth-opencode-p").headlineID, "rolling")
     }
 
-    func testClaudeAccountWithoutAnyWindowThrowsBadResponse() throws {
-        let account = CcauthClaudeAccount(alias: "A", email: nil, active: false, quota: nil)
-        XCTAssertThrowsError(try account.snapshot(providerID: "ccauth-claude-a")) { error in
-            guard case UsageProviderError.badResponse(let status) = error else {
-                return XCTFail("expected badResponse, got \(error)")
+    /// Conta sem janela que não pede login: indisponível com o motivo, nunca "HTTP 0".
+    private func assertUnavailable(_ attempt: () throws -> Void, reason: String,
+                                   file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertThrowsError(try attempt(), file: file, line: line) { error in
+            guard case UsageProviderError.nothingMetered(let why) = error else {
+                return XCTFail("expected nothingMetered, got \(error)", file: file, line: line)
             }
-            XCTAssertEqual(status, 0)
+            XCTAssertEqual(why, reason, file: file, line: line)
         }
+    }
+
+    func testClaudeAccountWithoutAnyWindowIsUnavailableWithDefaultReason() throws {
+        let account = CcauthClaudeAccount(alias: "A", email: nil, active: false, quota: nil)
+        assertUnavailable({ _ = try account.snapshot(providerID: "ccauth-claude-a") },
+                          reason: ccauthNoReadingReason)
+    }
+
+    func testClaudeStaleAccountWithoutWindowShowsCcauthReason() throws {
+        let json = #"""
+        {"alias":"B","active":false,"login_expired":false,"quota":{"session":null,"week":null,"fable":null,
+         "fetched_at":null,"stale":true,"stale_reason":"sem resposta da Anthropic"}}
+        """#
+        let account = try CcauthStatus.makeDecoder().decode(CcauthClaudeAccount.self, from: Data(json.utf8))
+        assertUnavailable({ _ = try account.snapshot(providerID: "ccauth-claude-b") },
+                          reason: "sem resposta da Anthropic")
     }
 
     // MARK: - OpenCode windows
@@ -356,13 +373,22 @@ final class CcauthStatusTests: XCTestCase {
         }
     }
 
-    func testOpenCodeWithoutWindowsAndValidKeyThrowsBadResponse() throws {
+    func testOpenCodeWithoutWindowsAndValidKeyIsUnavailableWithDefaultReason() throws {
         let account = CcauthOpenCodeAccount(alias: "X", email: nil, active: false, keyInvalid: false, quota: nil)
-        XCTAssertThrowsError(try account.snapshot(providerID: "ccauth-opencode-x")) { error in
-            guard case UsageProviderError.badResponse = error else {
-                return XCTFail("expected badResponse, got \(error)")
-            }
-        }
+        assertUnavailable({ _ = try account.snapshot(providerID: "ccauth-opencode-x") },
+                          reason: ccauthNoReadingReason)
+    }
+
+    func testOpenCodeStaleWithoutWindowsShowsCcauthReason() throws {
+        // Formato real do ccauth (01/12/2026) para uma conta OAuth que levou 401 sem leitura guardada.
+        let json = #"""
+        {"alias":"Personal","kind":"oauth","active":true,"login_expired":false,"key_invalid":false,
+         "quota":{"rolling":null,"weekly":null,"monthly":null,"fetched_at":null,"stale":true,
+         "stale_reason":"o OpenCode renovou o login agora — tente de novo"}}
+        """#
+        let account = try CcauthStatus.makeDecoder().decode(CcauthOpenCodeAccount.self, from: Data(json.utf8))
+        assertUnavailable({ _ = try account.snapshot(providerID: "ccauth-opencode-personal") },
+                          reason: "o OpenCode renovou o login agora — tente de novo")
     }
 
     func testOpenCodeStaleQuotaBecomesStaleSinceFetchTime() throws {

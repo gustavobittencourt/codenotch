@@ -186,9 +186,10 @@ extension CcauthClaudeAccount {
         let windows = self.windows
         guard !windows.isEmpty else {
             // Login vencido depois da abertura do app: o anel pede login de novo.
+            // Sem janela por outro motivo, o anel fica indisponível com o motivo do ccauth.
             throw loginExpired == true
                 ? UsageProviderError.needsAuth
-                : UsageProviderError.badResponse(status: 0)
+                : UsageProviderError.nothingMetered(quota?.staleReason ?? ccauthNoReadingReason)
         }
         return ProviderSnapshot(
             id: providerID,
@@ -224,9 +225,10 @@ extension CcauthOpenCodeAccount {
         let windows = self.windows
         guard !windows.isEmpty else {
             // Chave rejeitada ou login vencido não é falha de leitura: pede login de novo.
+            // Sem janela por outro motivo, o anel fica indisponível com o motivo do ccauth.
             throw keyInvalid == true || loginExpired == true
                 ? UsageProviderError.needsAuth
-                : UsageProviderError.badResponse(status: 0)
+                : UsageProviderError.nothingMetered(quota?.staleReason ?? ccauthNoReadingReason)
         }
         return ProviderSnapshot(
             id: providerID,
@@ -250,6 +252,9 @@ private func ccauthTightestWindowID(_ windows: [LimitWindow]) -> String? {
 }
 
 /// Janela `null` ou sem `used_percent` some do anel.
+/// Motivo do anel indisponível quando o ccauth não manda `stale_reason`.
+let ccauthNoReadingReason = "o ccauth ainda não tem leitura desta conta"
+
 private func ccauthLimitWindow(id: String, label: String, window: CcauthWindow?,
                                duration: TimeInterval?) -> LimitWindow? {
     guard let percent = window?.usedPercent else { return nil }

@@ -851,7 +851,10 @@ final class UsageStore: ObservableObject {
             // whatever was thought a moment ago. The only way this clears —
             // there is no timer and nothing retries.
             needsRenewal.remove(provider.id)
-            Log.usage.debug("\(provider.id, privacy: .public): \(fresh.windows.count) window(s)")
+            // Notice, not debug: debug lines are not kept, and this is the one
+            // record of what a ring showed — the way to put its number next to
+            // `ccauth status --json` for the same minute.
+            Log.usage.notice("reading \(Self.readingSummary(fresh), privacy: .public)")
             return fresh
         } catch {
             guard acceptsResult(from: provider, generation: generation) else { return nil }
@@ -863,6 +866,19 @@ final class UsageStore: ObservableObject {
             Log.usage.error("\(provider.id, privacy: .public) failed: \(String(describing: error), privacy: .public)")
             return degraded(provider: provider, error: error)
         }
+    }
+
+    /// One line per reading: the ring's id, then each window's id, percent
+    /// used and reset in UTC. Numbers and ids only — no account names, no tokens.
+    nonisolated static func readingSummary(_ snapshot: ProviderSnapshot) -> String {
+        guard !snapshot.windows.isEmpty else { return "\(snapshot.id) (sem janelas)" }
+        let iso = ISO8601DateFormatter()
+        let parts = snapshot.windows.map { window -> String in
+            let percent = window.usedFraction.map { String(format: "%.1f%%", $0 * 100) } ?? "-"
+            let reset = window.resetsAt.map { iso.string(from: $0) } ?? "-"
+            return "\(window.id)=\(percent) reset=\(reset)"
+        }
+        return ([snapshot.id] + parts).joined(separator: " ")
     }
 
     private func acceptsResult(from provider: UsageProvider, generation: Int) -> Bool {
