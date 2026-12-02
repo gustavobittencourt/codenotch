@@ -869,7 +869,8 @@ final class UsageStore: ObservableObject {
     }
 
     /// One line per reading: the ring's id, then each window's id, percent
-    /// used and reset in UTC. Numbers and ids only — no account names, no tokens.
+    /// used and reset in UTC. Numbers and ids only, no tokens; a ccauth ring's id
+    /// carries its account alias as a slug (`ccauth-claude-gustavo`).
     nonisolated static func readingSummary(_ snapshot: ProviderSnapshot) -> String {
         guard !snapshot.windows.isEmpty else { return "\(snapshot.id) (sem janelas)" }
         let iso = ISO8601DateFormatter()
