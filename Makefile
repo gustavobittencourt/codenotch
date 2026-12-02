@@ -358,16 +358,20 @@ build-ci: gen
 # Installed under the stable "Codenotch Local Signing" identity rather than
 # left ad-hoc: an ad-hoc signature changes with every build, so the keychain
 # no longer recognises the app and asks again for every token it reads. The
-# identity is created once by `Scripts/sign-local.sh`. Only the outer bundle is
+# identity is created once by `Scripts/sign-local.sh`; when it cannot be, the
+# build's ad-hoc signature stays. Only the outer bundle is
 # re-signed, with the same hardened runtime and single entitlement as
 # `build-ci`; Sparkle keeps its own signature, which that entitlement allows.
 install-adhoc: build-ci
 	pkill -x $(APP_NAME) || true
 	@if [ -e /Applications/$(APP_NAME).app ]; then /usr/bin/trash /Applications/$(APP_NAME).app; fi
 	ditto $(CI_APP) /Applications/$(APP_NAME).app
-	Scripts/sign-local.sh --identity-only
-	codesign --force --options runtime --entitlements "$(CI_ENTITLEMENTS)" \
-		--sign "Codenotch Local Signing" /Applications/$(APP_NAME).app
+	@if Scripts/sign-local.sh --identity-only; then \
+		codesign --force --options runtime --entitlements "$(CI_ENTITLEMENTS)" \
+			--sign "Codenotch Local Signing" /Applications/$(APP_NAME).app; \
+	else \
+		echo "warning: no Codenotch Local Signing identity; keeping the ad-hoc signature" >&2; \
+	fi
 	codesign --verify --deep --strict /Applications/$(APP_NAME).app
 	open /Applications/$(APP_NAME).app
 

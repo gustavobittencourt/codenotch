@@ -86,3 +86,25 @@ if ! Scripts/sign-local.sh --identity-only > /dev/null; then
 fi
 printf 'PASS: sign-local.sh --identity-only stops after the identity\n'
 
+
+
+# Without the local identity (it could not be created), `install-adhoc` keeps
+# the ad-hoc signature the build already has and still opens the app, instead
+# of stopping halfway with the new bundle copied but never launched.
+cat > "$fixture_dir/openssl" <<'EOF2'
+#!/bin/bash
+echo "openssl unavailable" >&2; exit 1
+EOF2
+chmod +x "$fixture_dir/openssl"
+export SIGNING_IDENTITIES='     0 identities found'
+sign_block=$(make -n install-adhoc | awk 'on&&/codesign --verify/{exit} /sign-local.sh --identity-only/{on=1} on{print}')
+if ! fallback_output=$(bash -c "$sign_block" 2>&1); then
+    printf 'FAIL: install-adhoc falls back to ad-hoc without the identity\n%s\n%s\n' "$sign_block" "$fallback_output"
+    exit 1
+fi
+if [[ "$fallback_output" != *"keeping the ad-hoc signature"* ]]; then
+    printf 'FAIL: install-adhoc says it kept the ad-hoc signature\n%s\n' "$fallback_output"
+    exit 1
+fi
+printf 'PASS: install-adhoc falls back to ad-hoc without the identity\n'
+
