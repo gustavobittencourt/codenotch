@@ -354,10 +354,20 @@ build-ci: gen
 # dyld refuses Sparkle at launch. The old bundle goes to the Trash first:
 # `cp -R` onto an existing bundle merges the two, leaving files from the old
 # build inside the new one and breaking its seal.
+#
+# Installed under the stable "Codenotch Local Signing" identity rather than
+# left ad-hoc: an ad-hoc signature changes with every build, so the keychain
+# no longer recognises the app and asks again for every token it reads. The
+# identity is created once by `Scripts/sign-local.sh`. Only the outer bundle is
+# re-signed, with the same hardened runtime and single entitlement as
+# `build-ci`; Sparkle keeps its own signature, which that entitlement allows.
 install-adhoc: build-ci
 	pkill -x $(APP_NAME) || true
 	@if [ -e /Applications/$(APP_NAME).app ]; then /usr/bin/trash /Applications/$(APP_NAME).app; fi
 	ditto $(CI_APP) /Applications/$(APP_NAME).app
+	Scripts/sign-local.sh --identity-only
+	codesign --force --options runtime --entitlements "$(CI_ENTITLEMENTS)" \
+		--sign "Codenotch Local Signing" /Applications/$(APP_NAME).app
 	codesign --verify --deep --strict /Applications/$(APP_NAME).app
 	open /Applications/$(APP_NAME).app
 

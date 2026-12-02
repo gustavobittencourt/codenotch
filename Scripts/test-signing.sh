@@ -53,3 +53,36 @@ SIGNING_IDENTITIES='  1) AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA "Developer ID 
   2) BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB "Apple Development: Contributor (TEAM123456)"
      2 valid identities found'
 check_signing 'Developer ID preserves project signing settings' 'Debug  '
+
+
+# `install-adhoc` installs with the stable local identity, so the keychain
+# grant survives the next build instead of asking again after every install.
+install_output=$(make -n install-adhoc)
+for expected in 'Scripts/sign-local.sh --identity-only' \
+    '--sign "Codenotch Local Signing" /Applications/Codenotch.app'; do
+    if [[ "$install_output" != *"$expected"* ]]; then
+        printf 'FAIL: install-adhoc signs with the local identity\n%s\n' "$install_output"
+        exit 1
+    fi
+done
+printf 'PASS: install-adhoc signs with the local identity\n'
+
+# `--identity-only` creates (or finds) the identity and stops: it must not quit
+# the running app nor re-sign anything.
+cat > "$fixture_dir/codesign" <<'EOF2'
+#!/bin/bash
+echo "codesign must not run" >&2; exit 9
+EOF2
+cat > "$fixture_dir/osascript" <<'EOF2'
+#!/bin/bash
+echo "osascript must not run" >&2; exit 9
+EOF2
+chmod +x "$fixture_dir/codesign" "$fixture_dir/osascript"
+SIGNING_IDENTITIES='  1) AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA "Codenotch Local Signing"
+     1 identities found'
+if ! Scripts/sign-local.sh --identity-only > /dev/null; then
+    printf 'FAIL: sign-local.sh --identity-only stops after the identity\n'
+    exit 1
+fi
+printf 'PASS: sign-local.sh --identity-only stops after the identity\n'
+

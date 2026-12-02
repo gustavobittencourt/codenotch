@@ -16,14 +16,21 @@
 #
 # Usage:
 #   Scripts/sign-local.sh [path/to/Codenotch.app]
-# Default target is the app in /Applications.
+#   Scripts/sign-local.sh --identity-only
+# Default target is the app in /Applications. `--identity-only` creates the
+# identity if missing and stops (used by `make install-adhoc`).
 
 set -euo pipefail
 
+IDENTITY_ONLY=0
+if [ "${1:-}" = "--identity-only" ]; then
+  IDENTITY_ONLY=1
+  shift
+fi
 APP="${1:-/Applications/Codenotch.app}"
 CN="Codenotch Local Signing"
 
-if [ ! -d "$APP" ]; then
+if [ "$IDENTITY_ONLY" -eq 0 ] && [ ! -d "$APP" ]; then
   echo "error: $APP not found — build and install it first (make run)." >&2
   exit 1
 fi
@@ -55,6 +62,10 @@ EOF
   # -T grants /usr/bin/codesign access to the key; -A avoids a prompt per use.
   security import "$DIR/id.p12" -k "$HOME/Library/Keychains/login.keychain-db" \
     -P codenotch -T /usr/bin/codesign -A
+fi
+
+if [ "$IDENTITY_ONLY" -eq 1 ]; then
+  exit 0
 fi
 
 # Quit a running instance so the bundle can be replaced in place.
